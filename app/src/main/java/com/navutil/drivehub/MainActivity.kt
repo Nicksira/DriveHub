@@ -1120,7 +1120,7 @@ class MainActivity : AppCompatActivity() {
                 webView.visibility = View.VISIBLE
                 if (!isSplitMode) sidebarScroll.visibility = View.VISIBLE
                 val bmItems = mutableListOf("Google" to "https://www.google.com")
-                prefs.getBookmarks().forEach { bmItems.add("★ ${bm.name}" to bm.url) }
+                prefs.getBookmarks().forEach { bm -> bmItems.add("★ ${bm.name}" to bm.url) }
                 populateSidebar("เว็บโปรด (Bookmarks)", bmItems, overrideUrl ?: webView.url)
             }
             "apps" -> {
