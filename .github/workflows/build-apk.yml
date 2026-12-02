@@ -1,0 +1,76 @@
+name: Build & Release DriveHub macOS v5.0 APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Decode Permanent Keystore (if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+            echo "HAS_KEYSTORE=true" >> $GITHUB_ENV
+          else
+            echo "HAS_KEYSTORE=false" >> $GITHUB_ENV
+          fi
+
+      - name: Build Signed APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            gradle assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk DriveHub-Sealion7.apk
+          else
+            gradle assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk DriveHub-Sealion7.apk
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveHub-Sealion7-APK
+          path: DriveHub-Sealion7.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v5.0.0
+          name: DriveHub macOS Edition v5.0.0 for BYD Sealion 7
+          body: |
+            - รองรับ Keystore ถาวร (อัปเดตทับเวอร์ชันเดิมได้โดยไม่หลุดล็อกอิน YouTube QR)
+            - รีโมต D-Pad ลอย (▲ ▼ ◀ ▶ OK ย้อนกลับ พัก) สำหรับคุม YouTube TV ทั้งหน้าหลักและจอซ้อน
+            - จำตำแหน่ง/ขนาดหน้าต่าง, สัดส่วนแบ่ง 2 จอ และหน้าเว็บล่าสุดอัตโนมัติ
+            - Auto Dark Mode อัตโนมัติช่วง 18:00–06:00 น. + GPS Speedometer (km/h) บน Menu Bar
+            - ปุ่ม Quick Mute ปิดเสียงเว็บด่วน + ปุ่มล้างแคช (คงบัญชีล็อกอินเดิมไว้)
+            - Custom Bookmarks (เพิ่มเว็บโปรดเอง) + Custom Dock (กดค้างไอคอนใน Launchpad เพื่อปักหมุดลง Dock)
+            - ระบบเช็กอัปเดต GitHub Releases และกดดาวน์โหลด .apk ในตัวแอป
+          files: DriveHub-Sealion7.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
