@@ -17,6 +17,7 @@
         android:allowBackup="true"
         android:appCategory="maps"
         android:hardwareAccelerated="true"
+        android:largeHeap="true"
         android:icon="@drawable/ic_dock_finder"
         android:label="DriveHub"
         android:supportsRtl="true"

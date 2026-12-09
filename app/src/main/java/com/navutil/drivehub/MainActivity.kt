@@ -38,6 +38,7 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -137,6 +138,7 @@ class MainActivity : AppCompatActivity() {
     private var isMuted = false
     private var isRemoteVisible = false
     private var activeWebIsSecondary = false
+    private var pausedForOverlay = false
     private var dockIconDp = 46
     private var splitWeightLeft = 0.5f
 
@@ -233,6 +235,25 @@ class MainActivity : AppCompatActivity() {
         restoreSavedWorkspace()
         uiHandler.post(clockRunnable)
         quietlyCheckUpdates()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pausedForOverlay) {
+            pausedForOverlay = false
+            webView.onResume()
+            if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
+                val u1 = prefs.lastUrl1
+                if (u1.startsWith("http")) WebConfigHelper.loadSmartUrl(webView, u1)
+            }
+            if (isSplitMode) {
+                webView2.onResume()
+                if (webView2.url.isNullOrBlank() || webView2.url == "about:blank") {
+                    val u2 = prefs.lastUrl2
+                    if (u2.startsWith("http")) WebConfigHelper.loadSmartUrl(webView2, u2)
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -509,8 +530,28 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                runOnUiThread {
+                    val crashed = view ?: return@runOnUiThread
+                    val parent = crashed.parent as? ViewGroup ?: return@runOnUiThread
+                    val idx = parent.indexOfChild(crashed)
+                    val lp = crashed.layoutParams
+                    val lastUrl = if (isPrimary) prefs.lastUrl1 else prefs.lastUrl2
+                    parent.removeView(crashed)
+                    try { crashed.destroy() } catch (_: Exception) {}
+                    val fresh = WebView(this@MainActivity).apply { layoutParams = lp }
+                    parent.addView(fresh, idx)
+                    if (isPrimary) webView = fresh else webView2 = fresh
+                    setupWebViewInstance(fresh, isPrimary)
+                    setupSplitScreenControls()
+                    if (lastUrl.startsWith("http")) WebConfigHelper.loadSmartUrl(fresh, lastUrl)
+                    Toast.makeText(this@MainActivity, "กู้คืนหน้าเว็บอัตโนมัติ (RAM เต็ม)", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (url != null) {
+                if (url != null && url.startsWith("http")) {
                     if (isPrimary) {
                         urlInput.setText(url)
                         prefs.lastUrl1 = url
@@ -895,6 +936,7 @@ class MainActivity : AppCompatActivity() {
             pane1QuickBarScroll.visibility = View.VISIBLE
             splitDivider.visibility = View.VISIBLE
             pane2Container.visibility = View.VISIBLE
+            try { webView2.onResume() } catch (_: Exception) {}
             applySplitWeights()
 
             if (!overrideRightUrl.isNullOrBlank()) {
@@ -917,6 +959,7 @@ class MainActivity : AppCompatActivity() {
             pane1QuickBarScroll.visibility = View.GONE
             splitDivider.visibility = View.GONE
             pane2Container.visibility = View.GONE
+            try { webView2.onPause(); webView2.loadUrl("about:blank") } catch (_: Exception) {}
             (pane1Container.layoutParams as LinearLayout.LayoutParams).weight = 1f
             pane1Container.requestLayout()
             if (!isTrueFullscreen && currentAppId in listOf("maps", "tv", "yt", "mono", "netflix", "game", "safari")) {
@@ -1966,6 +2009,13 @@ class MainActivity : AppCompatActivity() {
             putExtra("TAB", tab)
             putExtra("SPLIT", splitOn)
         }
+        pausedForOverlay = true
+        try {
+            webView.onPause()
+            webView.loadUrl("about:blank")
+            webView2.onPause()
+            webView2.loadUrl("about:blank")
+        } catch (_: Exception) {}
         startForegroundService(serviceIntent)
         moveTaskToBack(true)
     }

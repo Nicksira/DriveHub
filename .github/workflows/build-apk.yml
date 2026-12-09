@@ -1,4 +1,4 @@
-name: Build & Release DriveHub macOS v5.1.1 APK
+name: Build & Release DriveHub macOS v5.1.2 APK
 
 on:
   push:
@@ -60,8 +60,8 @@ jobs:
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.1.1
-          name: DriveHub macOS Edition v5.1.1 for BYD Sealion 7
+          tag_name: v5.1.2
+          name: DriveHub macOS Edition v5.1.2 for BYD Sealion 7
           body: |
             - ย้ายปุ่ม `✕ ย่อจอ` ตอนเปิดเต็มจอไปแสดงที่มุมขวาล่างตั้งแต่เริ่มโปรแกรม (ทั้งหน้าหลักและจอซ้อน)
             - เพิ่ม Native GPS Bridge จำพิกัดล่าสุดและซิงก์ตำแหน่งจริงจากรถเข้า Google Maps อัตโนมัติ

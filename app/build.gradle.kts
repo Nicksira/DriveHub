@@ -11,8 +11,8 @@ android {
         applicationId = "com.navutil.drivehub"
         minSdk = 29
         targetSdk = 33
-        versionCode = 8
-        versionName = "5.1.1-macOS"
+        versionCode = 9
+        versionName = "5.1.2-macOS"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

@@ -33,6 +33,7 @@ import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -353,7 +354,7 @@ class OverlayWebService : Service() {
                     overlayParams.gravity = Gravity.TOP or Gravity.START
                     overlayParams.x = dragStartX + (e.rawX - touchDownX).toInt()
                     overlayParams.y = dragStartY + (e.rawY - touchDownY).toInt()
-                    windowManager.updateViewLayout(rootFrame, overlayParams)
+                    safeUpdateLayout(rootFrame, overlayParams)
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -544,7 +545,7 @@ class OverlayWebService : Service() {
                     val metrics = resources.displayMetrics
                     overlayParams.width = (rsW + (e.rawX - rsX).toInt()).coerceIn(dp(340), metrics.widthPixels)
                     overlayParams.height = (rsH + (e.rawY - rsY).toInt()).coerceIn(dp(240), metrics.heightPixels)
-                    windowManager.updateViewLayout(rootFrame, overlayParams)
+                    safeUpdateLayout(rootFrame, overlayParams)
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -874,8 +875,29 @@ class OverlayWebService : Service() {
                 )
             }
 
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                uiHandler.post {
+                    val crashed = view ?: return@post
+                    val parent = crashed.parent as? ViewGroup ?: return@post
+                    val idx = parent.indexOfChild(crashed)
+                    val lp = crashed.layoutParams
+                    val lastUrl = if (isPrimary) prefs.lastUrl1 else prefs.lastUrl2
+                    parent.removeView(crashed)
+                    try { crashed.destroy() } catch (_: Exception) {}
+                    val fresh = WebView(ContextThemeWrapper(this@OverlayWebService, R.style.Theme_DriveHub)).apply {
+                        layoutParams = lp
+                    }
+                    parent.addView(fresh, idx)
+                    if (isPrimary) webView1 = fresh else webView2 = fresh
+                    configureOverlayWebView(fresh, isPrimary)
+                    if (lastUrl.startsWith("http")) WebConfigHelper.loadSmartUrl(fresh, lastUrl)
+                    Toast.makeText(this@OverlayWebService, "รีเฟรชตัวเล่นอัตโนมัติ (กันแอปหลุด)", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (url != null) {
+                if (url != null && url.startsWith("http")) {
                     if (isPrimary) prefs.lastUrl1 = url else prefs.lastUrl2 = url
                 }
                 WebConfigHelper.injectDesktopSpoofIfNeeded(view, url)
@@ -1004,6 +1026,7 @@ class OverlayWebService : Service() {
             pane1QuickScroll.visibility = View.VISIBLE
             splitHandle.visibility = View.VISIBLE
             pane2Box.visibility = View.VISIBLE
+            try { webView2.onResume() } catch (_: Exception) {}
             applyOverlaySplitWeights()
             if (webView2.url.isNullOrBlank()) {
                 val targetRight = prefs.lastUrl2.ifBlank {
@@ -1020,6 +1043,7 @@ class OverlayWebService : Service() {
             pane1QuickScroll.visibility = View.GONE
             splitHandle.visibility = View.GONE
             pane2Box.visibility = View.GONE
+            try { webView2.onPause(); webView2.loadUrl("about:blank") } catch (_: Exception) {}
             (pane1Box.layoutParams as LinearLayout.LayoutParams).weight = 1f
             pane1Box.requestLayout()
             splitToggleBtn.text = "แบ่ง 2 จอ"
@@ -1152,7 +1176,7 @@ class OverlayWebService : Service() {
         overlayParams.height = WindowManager.LayoutParams.MATCH_PARENT
         overlayParams.flags = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-        windowManager.updateViewLayout(rootFrame, overlayParams)
+        safeUpdateLayout(rootFrame, overlayParams)
 
         fsFloatingPill.visibility = View.VISIBLE
         fsFloatingPill.bringToFront()
@@ -1182,7 +1206,7 @@ class OverlayWebService : Service() {
             overlayParams.height = savedH
             overlayParams.flags = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-            windowManager.updateViewLayout(rootFrame, overlayParams)
+            safeUpdateLayout(rootFrame, overlayParams)
         }
     }
 
@@ -1244,7 +1268,7 @@ class OverlayWebService : Service() {
                     if (abs(dx) > 10 || abs(dy) > 10) moved = true
                     bubbleParams.x = initialX + dx
                     bubbleParams.y = initialY + dy
-                    windowManager.updateViewLayout(bubbleBtn, bubbleParams)
+                    safeUpdateLayout(bubbleBtn, bubbleParams)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -1274,7 +1298,7 @@ class OverlayWebService : Service() {
             overlayParams.x = (metrics.widthPixels * 0.48).toInt()
             overlayParams.y = dp(48)
         }
-        windowManager.updateViewLayout(rootFrame, overlayParams)
+        safeUpdateLayout(rootFrame, overlayParams)
         prefs.saveOverlayBounds(overlayParams.x, overlayParams.y, overlayParams.width, overlayParams.height)
     }
 
@@ -1289,6 +1313,14 @@ class OverlayWebService : Service() {
         isMinimized = false
         bubbleBtn.visibility = View.GONE
         rootFrame.visibility = View.VISIBLE
+    }
+
+    private fun safeUpdateLayout(view: View, params: WindowManager.LayoutParams) {
+        try {
+            if (view.isAttachedToWindow) {
+                windowManager.updateViewLayout(view, params)
+            }
+        } catch (_: Exception) { }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

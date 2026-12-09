@@ -249,6 +249,9 @@ object WebConfigHelper {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             userAgentString = DESKTOP_UA
         }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
     }
 
     fun targetUaFor(url: String): String = when {
@@ -317,6 +320,8 @@ object WebConfigHelper {
         heading: Float = 0f
     ) {
         if (webView == null) return
+        val curUrl = webView.url ?: ""
+        if (!curUrl.contains("google.com/maps", ignoreCase = true)) return
         val js = String.format(
             Locale.US,
             "if(window.__dhSetGeo){window.__dhSetGeo(%.6f,%.6f,%.1f,%.2f,%.1f);}",
@@ -331,20 +336,11 @@ object WebConfigHelper {
 
     fun applyMuteState(webView: WebView?, muted: Boolean) {
         if (webView == null) return
-        val js = """
-            (function() {
-                window.__dhMuted = $muted;
-                function syncMedia() {
-                    document.querySelectorAll('video, audio').forEach(function(el) {
-                        el.muted = window.__dhMuted;
-                    });
-                }
-                syncMedia();
-                if (!window.__dhMuteTimer) {
-                    window.__dhMuteTimer = setInterval(syncMedia, 1200);
-                }
-            })();
-        """.trimIndent()
+        val js = if (muted) {
+            "(function(){window.__dhMuted=true;function s(){document.querySelectorAll('video,audio').forEach(function(e){e.muted=true;});}s();if(!window.__dhMuteTimer){window.__dhMuteTimer=setInterval(s,1500);}})();"
+        } else {
+            "(function(){window.__dhMuted=false;if(window.__dhMuteTimer){clearInterval(window.__dhMuteTimer);window.__dhMuteTimer=null;}document.querySelectorAll('video,audio').forEach(function(e){e.muted=false;});})();"
+        }
         webView.evaluateJavascript(js, null)
     }
 
